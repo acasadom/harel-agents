@@ -121,7 +121,7 @@ wheels = [
 
 [[package]]
 name = "harel"
-version = "0.7.0"
+version = "0.10.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiosqlite" },
@@ -130,9 +130,9 @@ dependencies = [
     { name = "pydantic" },
     { name = "structlog" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/33/ba/fd842fb15fce3f728d45e4e44e26cebb91409adfe1c263500df46f7d3b23/harel-0.7.0.tar.gz", hash = "sha256:a629588d0110ebde7acc4d86c05af9156e8634763973ab5c4bb4e3792d2b33ee", size = 1677640, upload-time = "2026-10-04T14:17:00.366Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/81/46/06dd5d9bbc0020acd2cb0efb478cf3f5879d29a7778630a9bd28b80d6ee9/harel-0.10.0.tar.gz", hash = "sha256:35958373619daf391fe63ebfda7e3afd89c8f156f47916f3a0563c109ae1d28e", size = 1768247, upload-time = "2026-10-30T22:01:29.876Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/9c/03/2bae2dc7358ebf9b82697b7c24014e37fb96fce844732a728e08f0fcb9b9/harel-0.7.0-py3-none-any.whl", hash = "sha256:46c72ab29da4bd035d983d7f278f7b30cf638ba4bc36996f63eb579ed4c3ae7a", size = 304978, upload-time = "2026-10-04T14:16:58.293Z" },
+    { url = "https://files.pythonhosted.org/packages/b9/2b/b798d4e71ac6ec4869b53d18b61378053893c471e3a368ef2f74e9f8655b/harel-0.10.0-py3-none-any.whl", hash = "sha256:5869b4f8d5c1d17c60b8ef107c64a348dfc9a2384a583e7064ae2548af8295fe", size = 354157, upload-time = "2026-10-30T22:01:27.961Z" },
 ]
 
 [package.optional-dependencies]
@@ -170,7 +170,7 @@ openai = [
 [package.metadata]
 requires-dist = [
     { name = "anthropic", marker = "extra == 'anthropic'", specifier = ">=0.25" },
-    { name = "harel", specifier = ">=0.7.0" },
+    { name = "harel", specifier = ">=0.10.0" },
     { name = "harel", extras = ["lsp"], marker = "extra == 'dev'" },
     { name = "harel", extras = ["tui"], marker = "extra == 'dev'" },
     { name = "openai", marker = "extra == 'groq'", specifier = ">=1.0" },

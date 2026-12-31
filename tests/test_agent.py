@@ -9,10 +9,14 @@ then asserts. `provider`/`context`/`runner`/`exe` are plain fixtures when a
 test doesn't need to vary them.
 """
 
+import shutil
+
 import pytest
 from harel import ContextError, DictStore, Event
+from harel.published import DefinitionConflict
 
 from research_agent.providers.mock import MockProvider
+from research_agent.run import MACHINES_DIR
 from research_agent.run import _load_runner as _build_runner
 
 PLAN = '["topic A", "topic B", "topic C"]'
@@ -354,6 +358,59 @@ def test_human_review_timeout_fires_via_sweep():
     updated = store.load(exe.id)
     assert updated.status.name == "DONE"
     assert updated.outcome == "failed"
+
+
+def _edited_machines(tmp_path, *, version: int | None):
+    """A copy of the machines with a state added to agent.stm, declared at
+    `version` (or with no version, i.e. still version 1)."""
+    shutil.copytree(MACHINES_DIR, tmp_path, dirs_exist_ok=True)
+    agent = tmp_path / "agent.stm"
+    header = "machine research_agent"
+    if version is not None:
+        header += f" version {version}"
+    agent.write_text(
+        agent.read_text()
+        .replace("machine research_agent {", header + " {")
+        .replace("  final Done   success {}", "  state Archived {}\n  final Done   success {}")
+    )
+    return tmp_path
+
+
+def _park_at_human_review(store):
+    provider = MockProvider(
+        [PLAN, "Summary A", "Summary B", "Summary C", GRADE_ESCALATE, "draft"]
+    )
+    runner, agent_defn = _build_runner(store, provider)
+    exe = runner.create(agent_defn.id, context={"question": "Q"})
+    assert exe.active_path == "HumanReview"
+    return exe
+
+
+def test_parked_execution_survives_a_new_machine_version(tmp_path):
+    store = DictStore()
+    exe = _park_at_human_review(store)
+
+    machines = _edited_machines(tmp_path, version=2)
+    runner, agent_defn = _build_runner(
+        store, None, include_sub_researcher=False, machines_dir=machines
+    )
+    assert agent_defn.version == 2
+    exe = runner.process(exe.id, Event(kind="Approved"))
+
+    assert exe.status.name == "DONE"
+    assert exe.outcome == "success"
+    assert exe.definition_version == 1
+
+
+def test_machine_changed_without_a_new_version_is_refused(tmp_path):
+    store = DictStore()
+    exe = _park_at_human_review(store)
+
+    machines = _edited_machines(tmp_path, version=None)
+    with pytest.raises(DefinitionConflict, match="research_agent"):
+        _build_runner(store, None, include_sub_researcher=False, machines_dir=machines)
+
+    assert store.load(exe.id).active_path == "HumanReview"
 
 
 @pytest.mark.parametrize(

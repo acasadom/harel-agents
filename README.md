@@ -18,13 +18,20 @@ actually runs.
 ```mermaid
 stateDiagram-v2
 [*] --> Planning
+state "Planning" as Planning
 Planning : on enter#58; plan_research
+state "Researching" as Researching
 Researching : invoke#58; sub_researcher
 Researching : invoke each#58; topic in sub_topics
+state "Grading" as Grading
 Grading : on enter#58; grade_research
+state "Drafting" as Drafting
 Drafting : on enter#58; draft_answer
+state "HumanReview" as HumanReview
 HumanReview : timeout#58; 86400
+state "Done" as Done
 Done : outcome#58; success
+state "Failed" as Failed
 Failed : outcome#58; failed
 Planning --> Researching
 Planning --> Failed : error<br/>[type == 'ProviderError']
@@ -207,6 +214,30 @@ timer when something asks it to — nothing does that automatically here. Run
 `--sweep-timers --db research.sqlite3` periodically (e.g. from cron) against
 the same `--db` to actually let an unreviewed run time out to `Failed`.
 
+## Changing a machine
+
+A run can sit at `HumanReview` for a day, so the `.stm` files may well
+change under it. Every CLI invocation publishes the machines in
+[`research_agent/machines/`](research_agent/machines) to the store before
+it runs anything, and each execution records the version and source digest
+of the machine it started on. So when you change a machine — even just
+adding a state — declare it with a new version:
+
+```
+machine research_agent version 2 {
+  ...
+}
+```
+
+New runs start on version 2. A run already parked at `HumanReview` keeps
+running on version 1 — the runner reads it back from the store — so
+`--approve`/`--revise` still work after the change, without keeping the old
+file anywhere. A machine changed *without* a new version is refused when the
+CLI starts (`DefinitionConflict: machine 'research_agent' version 1 is
+published with other content ...`), before any execution can run on it. A
+machine with no `version` is version 1. `uv run harel hash
+research_agent/machines/agent.stm` prints a machine's version and digest.
+
 ## Watching it run
 
 By default the CLI only prints the final answer (or, on failure, why —
@@ -239,6 +270,13 @@ usually gets it right), so seeing the other paths exercised for real, rather
 than taking it on faith, means either asking something ambiguous enough to
 plausibly escalate, or watching the deterministic paths in `tests/test_agent.py`
 (which script every branch on purpose) run.
+
+The monitor also drives the control plane. A provider failure is modelled
+(`on error` → `Failed`, status `DONE`), but any other exception in an action
+is a bug and dead-letters the run (status `FAILED`, filter with `f`). Once
+the bug is fixed, open the run, select `HumanReview` in the tree and press
+`d` to redrive it there, then move it on from the CLI as usual — `--revise`
+runs `Drafting` again. `t` terminates a dead letter you won't recover.
 
 ## vs LangGraph
 
