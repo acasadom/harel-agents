@@ -34,6 +34,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from harel import DictResolver, DictStore, DurableRunner, Event, SqliteStore
 from harel import definition_from_dsl_file
+from harel.published import DefinitionConflict, publish_definitions, read_definitions
 
 from research_agent import actions
 from research_agent.providers.mock import MockProvider
@@ -75,24 +76,43 @@ def _make_store(db_path: str | None):
 
 
 def _load_runner(
-    store, provider, *, include_sub_researcher: bool = True, clock=time.time
+    store,
+    provider,
+    *,
+    include_sub_researcher: bool = True,
+    clock=time.time,
+    machines_dir: Path = MACHINES_DIR,
 ) -> tuple[DurableRunner, object]:
     """Build a DurableRunner with agent.stm (and sub_researcher.stm unless
     include_sub_researcher=False — HumanReview's edges never re-enter
     Researching, so --approve/--revise/--sweep-timers don't need it).
-    `clock` is injectable so tests can fast-forward past a durable timeout."""
+    `clock` is injectable so tests can fast-forward past a durable timeout,
+    `machines_dir` so they can load an edited copy of the machines.
+
+    Every machine version in `machines_dir` is published to the store first,
+    so an execution parked at HumanReview keeps running on the version it
+    started on after the .stm files change (and gain a new `version`): the
+    runner reads that version back from the store. A machine changed without
+    a new version raises DefinitionConflict here, before any execution runs
+    on it."""
+    publish_definitions(store, read_definitions(machines_dir))
     bindings = actions.bind_actions(provider) if provider is not None else {}
     agent_defn = definition_from_dsl_file(
-        MACHINES_DIR / "agent.stm", "research_agent", actions=bindings
+        machines_dir / "agent.stm", "research_agent", actions=bindings
     )
     resolver = None
     if include_sub_researcher:
         sub_defn = definition_from_dsl_file(
-            MACHINES_DIR / "sub_researcher.stm", "sub_researcher", actions=bindings
+            machines_dir / "sub_researcher.stm", "sub_researcher", actions=bindings
         )
         resolver = DictResolver({"sub_researcher": sub_defn})
     runner = DurableRunner(
-        store, {agent_defn.id: agent_defn}, clock=clock, resolver=resolver, trace=True
+        store,
+        {agent_defn.id: agent_defn},
+        clock=clock,
+        resolver=resolver,
+        trace=True,
+        actions=bindings,
     )
     return runner, agent_defn
 
@@ -304,6 +324,19 @@ def main() -> None:
     )
     args = parser.parse_args()
 
+    try:
+        _dispatch(parser, args)
+    except DefinitionConflict as exc:
+        print(exc, file=sys.stderr)
+        print(
+            "e.g. `machine research_agent version 2 { ... }` — see "
+            "\"Changing a machine\" in the README.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+
+def _dispatch(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
     if args.list_models:
         cmd_list_models(args.provider)
     elif args.sweep_timers:
